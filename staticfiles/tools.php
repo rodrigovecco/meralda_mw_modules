@@ -192,6 +192,14 @@ class mwmod_mw_staticfiles_tools {
 				$path  = (string)$get('path', '');
 				$items = $this->man->list_dir($path);
 				if ($items === false) {
+					// TWO DIFFERENT NOs, AND THE CALLER HAS TO BE ABLE TO TELL THEM
+					// APART. A path that does not exist is a typo and another path
+					// fixes it; a protected folder is application code that no path
+					// reaches, and telling a model "not found" invites it to hunt for
+					// the folder somewhere else.
+					if ($this->man->is_protected_path($path)) {
+						return $this->man->err($this->man->explain_protected_path());
+					}
 					return $this->man->err("Folder not found.");
 				}
 				return array(

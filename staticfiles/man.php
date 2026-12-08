@@ -878,6 +878,21 @@ abstract class mwmod_mw_staticfiles_man extends mw_apsubbaseobj {
 		if ($rel === false) {
 			return false;
 		}
+		// A PROTECTED FOLDER IS NOT LISTED, AND NOT "EMPTY" EITHER.
+		//
+		// Every guard refuses writes below a protected path, and the root listing
+		// leaves the folder out — but asking for the folder ITSELF used to answer
+		// `count: 0, items: []` plus its public URL, while the protected file was
+		// sitting right there. A person reads that as "nothing to see"; a model
+		// reads it as "an empty folder — somewhere I may create files", and then
+		// spends a call finding out it was refused. Both are worse than the truth.
+		//
+		// The truth is the same sentence the write guards use, which is why the
+		// callers below turn this `false` into explain_protected_path() rather
+		// than "Folder not found."
+		if ($rel !== '' && $this->is_protected_path($rel)) {
+			return false;
+		}
 		$abs = $this->get_abs_path($rel);
 		if (!$abs || !is_dir($abs)) {
 			return false;

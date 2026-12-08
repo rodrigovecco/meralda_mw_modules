@@ -435,7 +435,12 @@ abstract class mwmod_mw_staticfiles_ui_adminui extends mwmod_mw_ui_base_basesubu
 		$path  = $this->param($params, "path", "");
 		$items = $man->list_dir($path);
 		if ($items === false) {
-			$this->json_out(array("ok" => false, "msg" => "Folder not found."));
+			// A protected folder is application code, not a missing one: the same
+			// distinction the MCP layer makes, so both doors answer the truth.
+			$msg = $man->is_protected_path($path)
+				? $man->explain_protected_path()
+				: "Folder not found.";
+			$this->json_out(array("ok" => false, "msg" => $msg));
 			return true;
 		}
 		$hide  = $this->should_hide_immutable_items();
