@@ -10,7 +10,8 @@
  * EVERY DEFECT THAT WOULD HAVE MADE ITS FIRST USE FAIL SILENTLY WAS FIXED ON 2026-12-09: the column
  * name was emitted twice in the definition (`` `code` `code`(255) ``, which MySQL rejects), a single
  * column could not be added at all, an unknown column warned instead of answering false, and the
- * default value went through the deprecated escaper. See each method for why.
+ * default value went through the deprecated escaper — a value it cannot inline now renders as `?`,
+ * the same answer every other text rendering in this framework gives (see get_quoted_val()).
  *
  * WHAT IS STILL MISSING is the last step: a field emits its own definition
  * (`get_col_definition_sql()`), and nothing composes a set of them into `CREATE TABLE`. That is a
@@ -38,25 +39,36 @@ abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 	
 	private $tbldef;
 	private $cod;
+	/**
+	 * A DEFAULT, as this class can write it into a column definition.
+	 *
+	 * IT ANSWERS A `?` FOR ANYTHING IT CANNOT INLINE, AND THAT IS THE POINT.
+	 *
+	 * A prepared statement carries values for ROWS, not for a SCHEMA: there is no placeholder in
+	 * `CREATE TABLE … DEFAULT ?`. So this method cannot defer the value the way `mwmod_mw_db_sql_where_*`
+	 * defers a criterion — there is nothing downstream to bind it. What it can do is the same thing the
+	 * rest of this framework does with a value it will not spell into a statement: say `?`.
+	 *
+	 * WHY NOT THROW. Throwing here broke the convention that matters more: this rendering is read by a
+	 * developer looking at a definition (`get_col_definition_sql()`, a debug screen), and a screen that
+	 * dies because a column's default carries an apostrophe tells you nothing about the column. A `?`
+	 * in the output says "this one is not inlinable" in one character, and the definition around it
+	 * still reads.
+	 *
+	 * AND WHY NOT ESCAPE. `real_escape_string()` is deprecated, and a hand-written escaper cannot know
+	 * the connection's charset. A default here is a constant declared in code (`""`, `"USD"`, `0`),
+	 * never something a learner typed, so the honest handling of a value that needs escaping is to
+	 * refuse to invent a literal for it — not to guess at one.
+	 *
+	 * THE CONSEQUENCE, STATED SO NOBODY SHIPS IT: a definition containing `DEFAULT ?` is NOT executable
+	 * DDL. It means the declaration itself has to change. Today nothing executes these strings — no
+	 * caller composes them into a `CREATE TABLE` (see the class note) — so this is a rendering, which
+	 * is what it was always used for.
+	 *
+	 * @param  mixed $val
+	 * @return string a SQL literal when one is safe, `?` when it is not
+	 */
 	function get_quoted_val($val){
-		/*
-		 * A COLUMN DEFAULT IS THE ONE VALUE THIS FRAMEWORK CANNOT PARAMETERIZE.
-		 *
-		 * A prepared statement carries values for rows, not for a schema: there is no placeholder in
-		 * `CREATE TABLE ... DEFAULT ?`. So the literal has to be written into the statement, and that
-		 * is precisely the shape `real_escape_string()` exists for — which is deprecated.
-		 *
-		 * THE ANSWER IS TO NARROW THE INPUT RATHER THAN ESCAPE IT. A default here is a constant
-		 * declared in code (`""`, `"USD"`, `0`), never something a learner typed, so a value that
-		 * needs escaping is a mistake and not a case to survive. Numbers go in bare; text goes in
-		 * quoted and only if it contains nothing that could end the quote; anything else is refused.
-		 * A refusal at the first `CREATE TABLE` is a line in a log; a wrongly escaped literal is a
-		 * column with the wrong default for the life of the table.
-		 *
-		 * @param  mixed $val
-		 * @return string
-		 * @throws Exception when the value cannot be written as a DDL literal
-		 */
 		if(is_null($val)){
 			return "NULL";
 		}
@@ -71,11 +83,7 @@ abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 		}
 		$val=(string) $val;
 		if(preg_match('/[\'"\\\\\x00-\x1f]/', $val)){
-			throw new Exception(
-				"mwmod_mw_db_fields: refused a DEFAULT for the column " . $this->__get_priv_cod()
-				. ": a DDL literal cannot be parameterized, and this one carries a quote, a backslash"
-				. " or a control character. Declare a plain constant instead."
-			);
+			return "?";
 		}
 		return "'".$val."'";
 	}
