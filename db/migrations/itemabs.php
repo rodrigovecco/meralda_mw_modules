@@ -152,20 +152,20 @@ abstract class mwmod_mw_db_migrations_itemabs extends mw_apsubbaseobj {
 
 	/** True if the table exists. */
 	final protected function table_exists($table) {
-		return $this->_objectExists("SHOW TABLES LIKE '" . $this->_escape($table) . "'");
+		return $this->_objectExists("SHOW TABLES LIKE '" . $this->_like_pattern($table) . "'");
 	}
 
 	/** True if the column exists on the table. */
 	final protected function column_exists($table, $column) {
 		return $this->_objectExists(
-			"SHOW COLUMNS FROM `" . $this->_escape($table) . "` LIKE '" . $this->_escape($column) . "'"
+			"SHOW COLUMNS FROM `" . $this->_schema_name($table) . "` LIKE '" . $this->_like_pattern($column) . "'"
 		);
 	}
 
 	/** True if the index exists on the table. */
 	final protected function index_exists($table, $index) {
 		return $this->_objectExists(
-			"SHOW INDEX FROM `" . $this->_escape($table) . "` WHERE Key_name = '" . $this->_escape($index) . "'"
+			"SHOW INDEX FROM `" . $this->_schema_name($table) . "` WHERE Key_name = '" . $this->_schema_name($index) . "'"
 		);
 	}
 
@@ -180,11 +180,55 @@ abstract class mwmod_mw_db_migrations_itemabs extends mw_apsubbaseobj {
 		return (bool)$db->fetch_array($q);
 	}
 
-	private function _escape($txt) {
-		if ($db = $this->db()) {
-			return $db->real_escape_string((string)$txt);
+	/**
+	 * A schema name — table, column, index — CHECKED rather than escaped.
+	 *
+	 * THE OLD TODO ASKED FOR THE DBMAN HERE, and the answer is that the dbman cannot help: MySQL
+	 * accepts no placeholder in `SHOW TABLES LIKE ?` and none inside a backtick-quoted identifier, so
+	 * there is nothing to parameterize and nothing for an escaping routine to protect — the value is
+	 * already delimited by quotes this class writes.
+	 *
+	 * WHAT WAS ACTUALLY WRONG. Every caller passes a name this class declared itself
+	 * (`table_exists("mm_lesson_progress")`), so a name outside `[A-Za-z0-9_]` is a programming
+	 * error and not something to escape around. `real_escape_string()` would happily turn
+	 * `mm_lesson's` into a syntactically valid statement asking about the wrong table, and the
+	 * `addslashes()` fallback is not MySQL escaping at all — it does not know the connection
+	 * charset, which is the entire reason the server-side routine exists. Checking turns that silent
+	 * wrong answer into a refusal, and a refusal makes the existence test answer false, which is what
+	 * makes a migration fail visibly instead of quietly skipping its DDL.
+	 *
+	 * @param  mixed $txt
+	 * @return string the name, or "" when it is not a legal schema name
+	 */
+	private function _schema_name($txt) {
+		$txt = (string) $txt;
+		if ($txt !== "" && preg_match('/^[A-Za-z0-9_]+$/', $txt)) {
+			return $txt;
 		}
-		return addslashes((string)$txt);
+		error_log("mm::migrations refused a schema name: " . $txt);
+		return "";
+	}
+
+	/**
+	 * A schema name as a LIKE pattern.
+	 *
+	 * `SHOW TABLES LIKE` and `SHOW COLUMNS ... LIKE` are PATTERN matches, and `_` is the wildcard for
+	 * one character — every table in this project has at least one in its name, so
+	 * `mm_lesson_progress` unescaped also matches `mmXlessonXprogress`. MySQL keeps the backslash of
+	 * `\_` and `\%` inside a string literal precisely so they can reach LIKE as escapes.
+	 *
+	 * A SEPARATE WRAPPER FROM _schema_name() BECAUSE THE CONTEXTS DIFFER: a backslash inside
+	 * backticks is not an escape character, so the identifier position must NOT receive this, and
+	 * `Key_name = '...'` is an equality where `_` is literal again.
+	 *
+	 * @param  mixed $txt
+	 * @return string
+	 */
+	private function _like_pattern($txt) {
+		if ($txt = $this->_schema_name($txt)) {
+			return str_replace(array("_", "%"), array("\\_", "\\%"), $txt);
+		}
+		return "";
 	}
 
 	private function _splitStatements($sql) {
