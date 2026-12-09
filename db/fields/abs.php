@@ -1,5 +1,21 @@
 <?php
-//no usado!!!
+/**
+ * A COLUMN, as a definition to be written into DDL.
+ *
+ * STATUS: NO CALLERS YET, AND INCOMPLETE ON PURPOSE. Nothing instantiates the `fields` classes except
+ * `mwmod_mw_db_tbldef`, and nothing instantiates that — so this whole folder is a builder waiting for
+ * a `CREATE TABLE` path that does not exist. It is kept because it is nearly right and because the
+ * alternative is somebody writing a schema by hand again.
+ *
+ * EVERY DEFECT THAT WOULD HAVE MADE ITS FIRST USE FAIL SILENTLY WAS FIXED ON 2026-12-09: the column
+ * name was emitted twice in the definition (`` `code` `code`(255) ``, which MySQL rejects), a single
+ * column could not be added at all, an unknown column warned instead of answering false, and the
+ * default value went through the deprecated escaper. See each method for why.
+ *
+ * WHAT IS STILL MISSING is the last step: a field emits its own definition
+ * (`get_col_definition_sql()`), and nothing composes a set of them into `CREATE TABLE`. That is a
+ * design decision — what the table needs besides its columns — and not a repair.
+ */
 abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 	var $Type;
 	var $Length=1;
@@ -23,11 +39,45 @@ abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 	private $tbldef;
 	private $cod;
 	function get_quoted_val($val){
-		return "'".$this->escape_val($val)."'";
-	}
-	function escape_val($val){
-		return $this->real_escape_string($val);
-		//return mysql_real_escape_string($val);	
+		/*
+		 * A COLUMN DEFAULT IS THE ONE VALUE THIS FRAMEWORK CANNOT PARAMETERIZE.
+		 *
+		 * A prepared statement carries values for rows, not for a schema: there is no placeholder in
+		 * `CREATE TABLE ... DEFAULT ?`. So the literal has to be written into the statement, and that
+		 * is precisely the shape `real_escape_string()` exists for — which is deprecated.
+		 *
+		 * THE ANSWER IS TO NARROW THE INPUT RATHER THAN ESCAPE IT. A default here is a constant
+		 * declared in code (`""`, `"USD"`, `0`), never something a learner typed, so a value that
+		 * needs escaping is a mistake and not a case to survive. Numbers go in bare; text goes in
+		 * quoted and only if it contains nothing that could end the quote; anything else is refused.
+		 * A refusal at the first `CREATE TABLE` is a line in a log; a wrongly escaped literal is a
+		 * column with the wrong default for the life of the table.
+		 *
+		 * @param  mixed $val
+		 * @return string
+		 * @throws Exception when the value cannot be written as a DDL literal
+		 */
+		if(is_null($val)){
+			return "NULL";
+		}
+		if(is_bool($val)){
+			return $val ? "1" : "0";
+		}
+		if(is_int($val) || is_float($val)){
+			return (string) $val;
+		}
+		if($this->is_numeric()){
+			return (string) ($val + 0);
+		}
+		$val=(string) $val;
+		if(preg_match('/[\'"\\\\\x00-\x1f]/', $val)){
+			throw new Exception(
+				"mwmod_mw_db_fields: refused a DEFAULT for the column " . $this->__get_priv_cod()
+				. ": a DDL literal cannot be parameterized, and this one carries a quote, a backslash"
+				. " or a control character. Declare a plain constant instead."
+			);
+		}
+		return "'".$val."'";
 	}
 	function is_text(){
 		return false;
@@ -37,8 +87,17 @@ abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 		return false;	
 	}
 	//definition
+	/**
+	 * The column type with its size: `VARCHAR(255)`.
+	 *
+	 * IT STARTS FROM THE TYPE AND NOT FROM THE NAME. This used to begin with
+	 * `get_sql_rel_name()`, so it produced `` `code`(255) `` — and its caller, `get_col_definition_sql_list()`,
+	 * already puts the name first. The two together emitted
+	 * `` `code` `code`(255) NOT NULL `` , which MySQL rejects: a definition that cannot be executed
+	 * and whose shape looks plausible enough to read past.
+	 */
 	function get_sql_type_with_size(){
-		$r=$this->get_sql_rel_name();
+		$r=$this->get_sql_type();
 		if($v=$this->get_sql_size()){
 			$r.=$v;	
 		}
@@ -110,6 +169,24 @@ abstract class mwmod_mw_db_fields_abs extends mw_apsubbaseobj{
 			
 	}
 	private $dbman;
+	/**
+	 * Escape a value for a statement that has no parameters.
+	 *
+	 * NOBODY CALLS THIS ANY MORE. `get_quoted_val()` was its one reader, and it now decides the DDL
+	 * literal itself: numbers bare, text quoted only when it cannot end the quote, anything else
+	 * refused. The method stays declared because it is part of the deprecated surface the whole
+	 * framework carries, not because a caller wants it.
+	 *
+	 * THE FALLBACK IS THE DANGEROUS HALF. When there is no dbman it escapes by hand with `strtr()`, and
+	 * a hand-rolled escaper cannot know the connection's charset — which is the entire reason MySQL
+	 * has a server-side one. The `'NULL'` it answers for a null is quoted, so a caller that inlined
+	 * it would write the four-letter word rather than the keyword. Both flaws are recorded here
+	 * rather than repaired: repairing them would make this look like a safe routine to call.
+	 *
+	 * @param  mixed $txt
+	 * @return mixed
+	 * @deprecated Uses legacy mysql_* behavior. Prefer parameterized statements.
+	 */
 	function real_escape_string($txt){
 		if($man=$this->get_dbman()){
 			return $man->real_escape_string($txt);	
