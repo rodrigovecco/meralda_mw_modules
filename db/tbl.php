@@ -239,7 +239,12 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 
 							}
 						}else{
-							$valueslist[]="'".$this->real_escape_string($v)."'";
+							/*
+							 * A PLACEHOLDER, NOT A QUOTED VALUE. `$valueslist` is the text half, and
+							 * `_insert_item()` refuses to run without binding, so nothing executes it
+							 * — escaping it bought nothing and is the deprecated path besides.
+							 */
+							$valueslist[]=" ? ";
 							if($paramQuery){
 								$paramQuery->addParam($v);
 
@@ -310,7 +315,8 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 
 							}
 						}else{
-							$valueslist[]="'".$this->real_escape_string($v)."'";
+							// Placeholder, see generate_insert_sql().
+							$valueslist[]=" ? ";
 							if($paramQuery){
 								$paramQuery->addParam($v);
 

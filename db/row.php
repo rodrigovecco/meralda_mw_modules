@@ -105,12 +105,27 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 								if($this->tblman->dbman->dbModeCheckSQLsrv()){
 									$cc="$c";
 								}
-								$updatelist[]=$cc."=".$v->getSQLValueStrQuoted()." ";
+								/*
+								 * PLACEHOLDERS ON BOTH SIDES. `$updatelist` is the text rendering and `$updatelistPH`
+								 * is the one the driver receives; both used to spell the value in, escaped by hand.
+								 * Nothing executes the text anymore (see do_update()), so escaping it bought nothing,
+								 * and `getSQLValueStrQuoted()` now throws for a real value anyway.
+								 */
+								$updatelist[]=$cc."=? ";
 								if(($paramQuery)and($v->isParamQueryAllowed())){
 									$updatelistPH[]=$cc."=? ";
 									$paramQuery->addParam($v->getValueForParamQuery());
 								}else{
-									$updatelistPH[]=$cc."=".$v->getSQLValueStrQuoted()." ";
+									/*
+									 * A value object that refuses binding has no parameterized form, so there is
+									 * nothing honest to render: inlining it is the deprecated path, and a `?` with no
+									 * parameter behind it is a broken statement. It is refused instead.
+									 */
+									throw new Exception(
+										"mwmod_mw_db_row: refused to write " . $c . " of " . $this->get_tbl()
+										. ": " . get_class($v) . " does not allow parameter binding, and the"
+										. " unparameterized mode is deprecated."
+									);
 								}
 
 
@@ -123,7 +138,14 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 							if(is_null($v) and $field->nullAllowed()){
 								if($this->tblman->dbman->dbModeCheckSQLsrv()){
 									$updatelist[]="$c=NULL ";
-									$updatelistPH[]="$c=? ";
+									/*
+									 * NO PLACEHOLDER HERE. The statement and the parameter list are built
+									 * in the same loop, so a `?` written to one and not the other is a
+									 * statement whose placeholders and values do not line up — MySQL
+									 * refuses it, and the row simply does not save. NULL needs neither an
+									 * escape nor a parameter: it is a keyword.
+									 */
+									$updatelistPH[]="$c=NULL ";
 								}else{
 									$updatelist[]="`$c`=NULL ";
 									//$updatelistPH[]="`$c`=? ";
@@ -134,11 +156,17 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 									//$paramQuery->addParam(null);
 								}
 							}else{
+								/*
+								 * A `?` IN THE TEXT RENDERING AND A BOUND PARAMETER IN THE EXECUTED ONE. The two
+								 * lines used to quote the value by hand, which is the deprecated path; the text
+								 * half is only read now (do_update() refuses to run without binding), so it carries
+								 * the placeholder rather than an escaped literal.
+								 */
 								if($this->tblman->dbman->dbModeCheckSQLsrv()){
-									$updatelist[]="$c='".$this->real_escape_string($v)."'";
+									$updatelist[]="$c=? ";
 									$updatelistPH[]="$c=? ";
 								}else{
-									$updatelist[]="`$c`='".$this->real_escape_string($v)."'";
+									$updatelist[]="`$c`=? ";
 									$updatelistPH[]="`$c`=? ";
 								}
 								
