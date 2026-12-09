@@ -183,9 +183,9 @@ abstract class mwmod_mw_db_migrations_itemabs extends mw_apsubbaseobj {
 	/**
 	 * A schema name — table, column, index — CHECKED rather than escaped.
 	 *
-	 * THE OLD TODO ASKED FOR THE DBMAN HERE, and the answer is that the dbman cannot help: MySQL
-	 * accepts no placeholder in `SHOW TABLES LIKE ?` and none inside a backtick-quoted identifier, so
-	 * there is nothing to parameterize and nothing for an escaping routine to protect — the value is
+	 * WHY THE DBMAN CANNOT HELP HERE, which is what the note this replaces asked for: MySQL accepts
+	 * no placeholder in `SHOW TABLES LIKE ?` and none inside a backtick-quoted identifier, so there
+	 * is nothing to parameterize and nothing for an escaping routine to protect — the value is
 	 * already delimited by quotes this class writes.
 	 *
 	 * WHAT WAS ACTUALLY WRONG. Every caller passes a name this class declared itself

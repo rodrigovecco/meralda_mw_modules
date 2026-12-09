@@ -95,7 +95,7 @@ class mwmod_mw_db_sql_where_wheretime extends mwmod_mw_db_sql_where_abs{
 			return "";	
 		}
 		/*
-		 * NO ESCAPING, AND THAT IS THE FIX THE TODO ASKED FOR.
+		 * NO ESCAPING, AND THAT IS THE POINT OF THE CHANGE.
 		 *
 		 * The right-hand side is not input. It is `date()` applied to a timestamp that
 		 * `checkTimeOrDate()` already validated in set_time(), so its only possible forms are
