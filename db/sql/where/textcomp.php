@@ -64,27 +64,32 @@ class mwmod_mw_db_sql_where_textcomp extends mwmod_mw_db_sql_where_wherevalpair{
 		
 	}
 	function get_sql_in(){
+		/*
+		 * THE LEGACY STRING RENDERING CARRIES NO VALUE, for the same reason its parent does not: a
+		 * textual criterion cannot be put into a statement without escaping it, and this codebase does
+		 * not escape by hand. The executed form is `append_to_parameterized_sql()` above, which binds
+		 * the text and wraps it in CONCAT.
+		 *
+		 * The expression below is reproduced WITH its `?` so a reader of the output can see which
+		 * comparison mode is in force; it is a shape, not executable SQL.
+		 */
 		$r=$this->field;
-		$val=$this->crit;
-		//$val = addcslashes($val, "%_");
-		$val=$this->real_escape_string($val);
-		//
 		$mode=$this->getCompareMode();
 		if($mode=="notcontains"){
 			$r.=" NOT";	
 		}
 		$r.=" LIKE ";
 		if($mode=="startswith"){
-			$r.="'$val%'";	
+			$r.="CONCAT(?, '%')";	
 		}
 		if($mode=="endswith"){
-			$r.="'%$val'";	
+			$r.="CONCAT('%',?)";	
 		}
 		if($mode=="contains"){
-			$r.="'%$val%'";	
+			$r.="CONCAT('%',?,'%')";		
 		}
 		if($mode=="notcontains"){
-			$r.="'%$val%'";	
+			$r.="CONCAT('%',?,'%')";		
 		}
 		return $r;
 	}

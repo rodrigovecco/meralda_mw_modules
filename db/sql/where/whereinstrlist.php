@@ -121,19 +121,29 @@ class mwmod_mw_db_sql_where_whereinstrlist extends mwmod_mw_db_sql_where_abs{
 		if(!is_array($list)){
 			$list=explode(",",$this->input_list."");	
 		}
+		/*
+		 * PLACEHOLDERS, NOT QUOTED VALUES. This list feeds the legacy string rendering below; the
+		 * executable form is `append_to_parameterized_sql()`, which binds each entry. Building a
+		 * quoted list here would mean escaping by hand, which this codebase does not do.
+		 *
+		 * THE FILTER IS KEPT AND MADE EXPLICIT: the old line tested the escaped string for
+		 * truthiness, which quietly dropped empty entries. `mwmod_mw_util_text::get_string()` states
+		 * that rule directly and is what the parameterized path above already uses, so both
+		 * renderings accept and reject the same input.
+		 */
 		$r=array();
 		foreach($list as $id){
-			//if($id=mysql_real_escape_string(trim($id))){
-			if($id=$this->real_escape_string(trim($id))){
-				$r[$id]="'".$id."'";
+			if($id=mwmod_mw_util_text::get_string($id)){
+				$id=trim($id);
+				$r[$id]=$id;
 			}elseif($this->allowEmpty){
-				$r[""]="''";
+				$r[""]="";
 			}
 		}
 		if(!sizeof($r)){
 			return false;	
 		}
-		return implode(", ",$r);
+		return implode(", ", array_fill(0, sizeof($r), "?"));
 	}
 	 
 	function get_sql_in(){

@@ -61,9 +61,14 @@ abstract class  mwmod_mw_addon_schev_item extends mwmod_mw_manager_itemwithtype{
 			if($this->man->schedule_tbl_man){
 				$q=	$this->man->schedule_tbl_man->new_query();
 				$q->where->add_where_crit("event_id",$this->get_id());
-				$sql=$q->get_sql();
-			
-				if($items=$this->man->schedule_tbl_man->get_items_by_sql($sql)){
+				/*
+				 * THE QUERY OBJECT TRAVELS, NOT ITS TEXT. `get_sql()` renders the clause shape without
+				 * inlining the criterion (see `mwmod_mw_db_sql_where_wherevalpair::get_sql_in()`), so
+				 * executing that string would ask the database for `event_id = ?` literally.
+				 * `get_items_by_mwQuery()` asks the query for its own SQL or its parameterized form, and
+				 * the dbman binds the value.
+				 */
+				if($items=$this->man->schedule_tbl_man->get_items_by_mwQuery($q)){
 					$this->_scheduled_tbl_items=$items;	
 				}
 			}
