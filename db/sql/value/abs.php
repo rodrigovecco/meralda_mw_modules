@@ -77,7 +77,7 @@ abstract class mwmod_mw_db_sql_value_abs extends mwmod_mw_db_sql_abs{
 		if(!isset($this->value)){
 			return true;
 		}
-		if(isNull($this->value)){
+		if(is_null($this->value)){
 			return true;
 		}
 		return false;

@@ -198,6 +198,11 @@ class mwmod_mw_db_mysqli_dbman extends mwmod_mw_db_dbman{
 		
 		
 	}
+	/**
+	 * @param mixed $txt 
+	 * @return void 
+	 * @deprecated Uses legacy mysql_* behavior.
+	 */
 	function real_escape_string($txt){
 		if(is_null($txt)){
 			return "";	

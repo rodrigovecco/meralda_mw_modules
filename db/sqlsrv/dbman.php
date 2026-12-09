@@ -184,6 +184,11 @@ class mwmod_mw_db_sqlsrv_dbman extends mwmod_mw_db_mysqli_dbman{
 
 		return sqlsrv_fetch_array($query, SQLSRV_FETCH_ASSOC);
 	}
+	/**
+	 * @param mixed $txt 
+	 * @return void 
+	 * @deprecated Uses legacy mysql_* behavior.
+	 */
 	function real_escape_string($txt){
 		// Remove potentially dangerous characters
 		//added only for legacy. It is better to use parameterized queries!!!!!
