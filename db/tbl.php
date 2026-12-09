@@ -154,6 +154,37 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
                 $query->set_dbman($this->dbman);
                 return $query;
         }
+
+	/**
+	 * The next value the id column will take, as the driver reports it.
+	 *
+	 * @return mixed
+	 */
+	function get_new_avaible_id(){
+		return $this->get_current_status("Auto_increment");
+	}
+
+	/**
+	 * One row of a result set, as an array, or false when there are none left.
+	 *
+	 * THE TABLE MANAGER DOES NOT TALK TO THE DRIVER DIRECTLY, and this is the one line that keeps it
+	 * that way: every reader in this class — `get_items_by_sql()`, `load_tbl_fields()`,
+	 * `createFieldsManagers()`, `get_current_status()` — fetches through here, so a driver that
+	 * answers with something other than mysqli's object only has to override its dbman.
+	 *
+	 * IT MUST EXIST AS A REAL METHOD. `mw_baseobj::__call` answers **false** for a name the class
+	 * does not declare, without an error, so a missing `fetch_assoc()` would not fail: it would make
+	 * every `while ($data = $this->fetch_assoc($query))` loop zero iterations. Every SELECT in the
+	 * framework would return nothing, and every INSERT would fail before it wrote — because a field
+	 * that does not exist cannot be named in a statement. Nothing in the log, no exception.
+	 *
+	 * @param  mixed $query a driver result handle
+	 * @return array|false
+	 */
+	function fetch_assoc($query){
+		return $this->dbman->fetch_assoc($query);
+	}
+
 	function get_current_status($cod=false){
 		
 		$sql="SHOW TABLE STATUS LIKE '$this->tbl'";
