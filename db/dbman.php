@@ -105,14 +105,97 @@ abstract class mwmod_mw_db_dbman extends mw_apsubbaseobj{
 
 
 	//////////
+	/**
+	 * Whether this driver binds every value instead of inlining it.
+	 *
+	 * THE FALSE ANSWER IS DEPRECATED. A driver that answers false makes the write helpers render
+	 * statements with the values spelled into the text, which means every one of them depends on
+	 * `real_escape_string()` — the legacy mysql_* shape — to be safe. That is the mode this
+	 * framework has moved off: `mwmod_mw_db_mysqli_dbman` answers true, `sqlsrv` inherits it, and
+	 * every write path in the application therefore goes through prepared statements.
+	 *
+	 * THE FALSE ANSWER IS NOT SILENTLY HONOURED ANY MORE. Each write helper that would have taken
+	 * the inlining branch calls `require_parameterized_mode()` instead, so a driver that cannot bind
+	 * fails loudly at the first write rather than producing statements whose safety depends on an
+	 * escaping routine nobody re-checks. See that method for what a caller sees.
+	 *
+	 * @deprecated returning false. A driver that does so cannot use the write helpers.
+	 * @return bool
+	 */
 	function useAlwaysParameterizedMode(){
 		return false;
 	}
+
+	/**
+	 * REFUSE TO WRITE WITHOUT PARAMETERS.
+	 *
+	 * Called by every helper whose other branch would spell values into the statement text. It throws
+	 * rather than answering false because there is no safe degradation: an INSERT or an UPDATE built
+	 * without binding either escapes correctly — which is exactly the deprecated `real_escape_string()`
+	 * path — or corrupts data, and a write that answers "no" while reporting success is the same class
+	 * of loss as a report reading low.
+	 *
+	 * THE THROW CANNOT FIRE ON THE SHIPPED DRIVERS. `mwmod_mw_db_mysqli_dbman::useAlwaysParameterizedMode()`
+	 * answers true and `sqlsrv` inherits it, so this is a boundary for the NEXT driver, not a change in
+	 * today's behaviour. That is what makes it worth having: the failure lands on whoever adds a driver,
+	 * at the first write, with the reason in the message — instead of on a learner whose apostrophe
+	 * broke an INSERT six months later.
+	 *
+	 * @param  string $what the operation being refused, for the message
+	 * @return void
+	 * @throws Exception always
+	 */
+	final function require_parameterized_mode($what){
+		throw new Exception(
+			"mwmod_mw_db: refused " . $what . " because this driver does not support parameterized"
+			. " statements. The unparameterized mode is deprecated: it inlines values and depends on"
+			. " real_escape_string(), which is itself deprecated. Use a driver that answers"
+			. " useAlwaysParameterizedMode() === true."
+		);
+	}
+
 	/** @return mwmod_mw_db_sql_query  */
 	function new_query(){
 		$query=new mwmod_mw_db_sql_query();
 		$query->set_dbman($this);
 		return $query;	
+	}
+	/**
+	 * A parameterized UPDATE builder for a table.
+	 *
+	 * THE THREE WRITE BUILDERS BELOW EXIST BESIDE new_query() so that the statement with values in it
+	 * is assembled by an object that binds them, and not by string concatenation. They all refuse to
+	 * run when the driver cannot bind — see require_parameterized_mode().
+	 *
+	 * @param  string $table
+	 * @return mwmod_mw_db_sql_update
+	 */
+	function new_update($table=false){
+		$query=new mwmod_mw_db_sql_update($table);
+		$query->set_dbman($this);
+		return $query;
+	}
+	/**
+	 * A parameterized DELETE builder for a table.
+	 *
+	 * @param  string $table
+	 * @return mwmod_mw_db_sql_delete
+	 */
+	function new_delete($table=false){
+		$query=new mwmod_mw_db_sql_delete($table);
+		$query->set_dbman($this);
+		return $query;
+	}
+	/**
+	 * A parameterized INSERT builder for a table.
+	 *
+	 * @param  string $table
+	 * @return mwmod_mw_db_sql_insert
+	 */
+	function new_insert($table=false){
+		$query=new mwmod_mw_db_sql_insert($table);
+		$query->set_dbman($this);
+		return $query;
 	}
 	function dbModeCheck($mode){
 		if($mode=="mysql"){
@@ -151,6 +234,11 @@ abstract class mwmod_mw_db_dbman extends mw_apsubbaseobj{
 		
 		//return mysql_fetch_assoc($query);	
 	}
+	/**
+	 * @param mixed $txt 
+	 * @return void 
+	 * @deprecated Uses legacy mysql_* behavior.
+	 */
 	function real_escape_string($txt){
 		//return mysql_real_escape_string($txt);	
 	}

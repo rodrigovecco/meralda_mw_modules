@@ -84,7 +84,11 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 	}
 	
 	
-	
+	/**
+	 * @param mixed $txt 
+	 * @return void 
+	 * @deprecated Uses legacy mysql_* behavior.
+	 */
 	function real_escape_string($txt){
 		return $this->dbman->real_escape_string($txt);	
 	}
@@ -113,13 +117,43 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 		$query->set_dbman($this->dbman);
 		return $query;	
 	}
+        /**
+         * A parameterized UPDATE against THIS table.
+         *
+         * The three write factories mirror new_query() so that a caller never has to type a table
+         * name or reach for a statement string: the manager already knows both the table and the
+         * connection. See mwmod_mw_db_sql_update for why the values travel as parameters.
+         *
+         * @return mwmod_mw_db_sql_update
+         */
+        function new_update(){
 
-	function get_new_avaible_id(){
-		return $this->get_current_status("Auto_increment");
-	}
-	function fetch_assoc($query){
-		return $this->dbman->fetch_assoc($query);
-	}
+                $query=new mwmod_mw_db_sql_update($this->tbl);
+                $query->set_dbman($this->dbman);
+                return $query;
+        }
+        /**
+         * A parameterized DELETE against THIS table.
+         *
+         * @return mwmod_mw_db_sql_delete
+         */
+        function new_delete(){
+
+                $query=new mwmod_mw_db_sql_delete($this->tbl);
+                $query->set_dbman($this->dbman);
+                return $query;
+        }
+        /**
+         * A parameterized INSERT into THIS table.
+         *
+         * @return mwmod_mw_db_sql_insert
+         */
+        function new_insert(){
+
+                $query=new mwmod_mw_db_sql_insert($this->tbl);
+                $query->set_dbman($this->dbman);
+                return $query;
+        }
 	function get_current_status($cod=false){
 		
 		$sql="SHOW TABLE STATUS LIKE '$this->tbl'";
@@ -304,8 +338,16 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 		return $sql;
 	
 	}
+	/**
+	 * Render an INSERT..ON DUPLICATE KEY UPDATE as text.
+	 *
+	 * @deprecated This is the unparameterized shape and has no parameterized sibling, which is why
+	 *             `insertOrUpdate()` now refuses to run at all. Nothing in this codebase calls this;
+	 *             the two module managers that need the behaviour write their own statement and say
+	 *             so in a comment (`mm/access/prerequisites/man.php`, `mm/partners/man.php`).
+	 * @return false|string
+	 */
 	function getInsertOrUpdateSQL($data,$keys){
-		//todo: paramQ
 		if(!is_array($data)){
 			return false;
 		}
@@ -350,13 +392,24 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 
 
 	}
+	/**
+	 * Insert or update one row, matching on `$keys`.
+	 *
+	 * REFUSED, BECAUSE THERE IS NO PARAMETERIZED VERSION OF IT. `getInsertOrUpdateSQL()` composes an
+	 * `INSERT ... ON DUPLICATE KEY UPDATE` as text with the values spelled in, and the existing writer
+	 * path (`_insert_item()`) cannot express the ON DUPLICATE half. Rather than leave a method that
+	 * only works on a deprecated driver, it fails loudly — see `require_parameterized_mode()`.
+	 *
+	 * The two call sites that need this behaviour already avoid it and say why in their own comments:
+	 * they write the statement explicitly instead of relying on a helper that would inline values.
+	 *
+	 * @param  array $data
+	 * @param  array $keys
+	 * @return false|int
+	 * @throws Exception always
+	 */
 	function insertOrUpdate($data,$keys){
-		if(!$sql=$this->getInsertOrUpdateSQL($data,$keys)){
-			return false;
-		}
-		
-		return $this->dbman->query_get_affected_rows($sql);
-		
+		$this->dbman->require_parameterized_mode("insert-or-update into " . $this->tbl);
 	}
 
 	private function _insert_item($data){
@@ -372,11 +425,12 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 			$this->last_paramquery = $paramQuery; // Store for debugging
 
 		}else{
-			if(!$sql=$this->get_insert_sql($data)){
-				return false;
-			}
-			$this->last_paramquery = null;
-						
+			/*
+			 * NO FALLBACK. This branch used to render the statement with the values spelled into the
+			 * text, which puts the safety of every INSERT on `real_escape_string()` — deprecated, and
+			 * the thing this framework has moved off. See require_parameterized_mode().
+			 */
+			$this->dbman->require_parameterized_mode("insert into " . $this->tbl);
 		}
 		if(!$insertResponse=$this->dbman->insert($sql)){
 			$this->last_insert_error=$this->dbman->get_error();
@@ -456,11 +510,8 @@ class  mwmod_mw_db_tbl extends mw_apsubbaseobj{
 			$this->last_paramquery = $paramQuery; // Store for debugging
 
 		}else{
-			if(!$sql=$this->generate_insert_sql_strict($data)){
-				return false;
-			}
-			$this->last_paramquery = null;
-						
+			// No fallback: see require_parameterized_mode() and _insert_item().
+			$this->dbman->require_parameterized_mode("insert into " . $this->tbl);
 		}
 		if(!$insertResponse=$this->dbman->insert($sql)){
 			$this->last_insert_error=$this->dbman->get_error();

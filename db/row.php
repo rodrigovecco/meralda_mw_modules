@@ -11,6 +11,11 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 	function format_time($time=true){
 		return $this->tblman->format_time($time);
 	}
+	/**
+	 * @param mixed $txt 
+	 * @return void 
+	 * @deprecated Uses legacy mysql_* behavior.
+	 */
 	function real_escape_string($txt){
 		return $this->tblman->real_escape_string($txt);	
 	}
@@ -41,10 +46,25 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 		$this->data[$cod]=$val;
 	}
 	//20240313
+	/**
+	 * Render this row's UPDATE as text.
+	 *
+	 * @deprecated The unparameterized shape. `do_update()` no longer runs it: the write goes through
+	 *             the query object and the driver binds the values.
+	 * @return false|string
+	 */
 	function get_update_sql($data){
 		return $this->generate_update_sql($data);
 	}
 	/**
+	 * Build the UPDATE statement, parameterized when a query is passed in.
+	 *
+	 * IT STILL ESCAPES, AND THAT IS THE POINT OF THE deprecation BELOW. The `$updatelist` half — the
+	 * one with the values spelled into the text — is only used when no `$paramQuery` was supplied,
+	 * and `do_update()` now refuses that case outright. The escaping therefore exists for a reader of
+	 * `get_update_sql()` and for nothing that executes.
+	 *
+	 * @deprecated the non-parameterized half. Nothing executes it any more.
 	 * @param mixed $data 
 	 * @param mwmod_mw_db_paramstatement_paramquery|false $paramQuery 
 	 * @return false|string 
@@ -184,7 +204,12 @@ class  mwmod_mw_db_row extends mw_apsubbaseobj{
 			
 			$this->tblman->dbman->query($paramQuery);
 		}else{
-			$this->tblman->dbman->query($sql);
+			/*
+			 * NO FALLBACK. The statement above was just built with the values spelled into the text,
+			 * which only works because `generate_update_sql()` escapes them — the deprecated path. A
+			 * driver that cannot bind must fail here instead. See require_parameterized_mode().
+			 */
+			$this->tblman->dbman->require_parameterized_mode("update " . $this->get_tbl());
 		}
 		
 		return true;
