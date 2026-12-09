@@ -613,11 +613,27 @@ abstract class mwmod_mw_users_base_usersmanabs extends mw_apsubbaseobj{
 		
 		return 	$this->_rols_man;
 	}
+	/**
+	 * The COLUMN NAME a role code maps to: `rol_<code>`.
+	 *
+	 * THIS BUILDS AN IDENTIFIER, NOT A VALUE, and that is why the escape that used to sit here was
+	 * wrong. `real_escape_string()` prepares a string to be quoted as data; a column name is never
+	 * quoted as data, so the call could not make the name safe — it only made it look safe. A role
+	 * code with a quote in it would have produced `rol_x\\'` and a broken ALTER or SELECT.
+	 *
+	 * THE NAME IS CHECKED INSTEAD, which is the only thing that helps: `check_str_key_alnum_underscore()`
+	 * is the framework's own validator for exactly this and it refuses anything that is not
+	 * alphanumeric or underscore. Every role code in this project is a plain word (`admin`, `consult`,
+	 * `user`, `tester`), so the stricter answer refuses nothing real. A caller that gets false already
+	 * handles it — `if (!$field = $this->get_rol_tbl_field(...))` is the pattern in this codebase.
+	 *
+	 * @param  mixed $rol
+	 * @return false|string
+	 */
 	function get_rol_tbl_field($rol){
-		if(!$rol=$this->check_str_key($rol)){
+		if(!$rol=$this->check_str_key_alnum_underscore($rol)){
 			return false;	
 		}
-		$rol=$this->real_escape_string($rol);
 		$cod=$this->get_rol_pref().$rol;
 		return $cod;
 			
