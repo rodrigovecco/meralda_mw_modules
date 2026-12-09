@@ -32,6 +32,18 @@ class mwmod_mw_db_sql_insert extends mwmod_mw_db_sql_abs{
 	/** The column order, decided once by the first row. `false` until then. */
 	private $columns=false;
 
+	/**
+	 * Columns to overwrite when the row already exists, or an empty array.
+	 *
+	 * THE VALUES HALF IS NOT REPEATED: `ON DUPLICATE KEY UPDATE `v` = VALUES(`v`)` refers to the
+	 * value already supplied for this row, so the SET clause carries column NAMES and no data. That
+	 * is what makes an upsert expressible in this builder at all — the alternative, spelling the
+	 * values in a second time, is the string this framework is moving away from.
+	 *
+	 * @var string[]
+	 */
+	private $onDuplicate=array();
+
 	/** Why the last execute() failed, or "" — the driver's own words where it had any. */
 	private $error="";
 
@@ -90,6 +102,39 @@ class mwmod_mw_db_sql_insert extends mwmod_mw_db_sql_abs{
 		return sizeof($this->rows);
 	}
 
+	/**
+	 * Make this an upsert: on a duplicate key, overwrite these columns.
+	 *
+	 * @param  array|string $columns one name, or a list
+	 * @return int the number of columns accepted
+	 */
+	function on_duplicate_update($columns){
+		$this->onDuplicate=array();
+		if(!is_array($columns)){
+			$columns=explode(",",(string)$columns);
+		}
+		foreach($columns as $c){
+			$c=trim((string)$c);
+			if($c!==""){
+				$this->onDuplicate[]=$c;
+			}
+		}
+		return sizeof($this->onDuplicate);
+	}
+
+	/** The upsert half, or "" when this is a plain insert. */
+	function get_on_duplicate_sql(){
+		if(!$this->onDuplicate){
+			return "";
+		}
+		$lines=array();
+		foreach($this->onDuplicate as $c){
+			$id=$this->format_identifier($c);
+			$lines[]=$id." = VALUES(".$id.")";
+		}
+		return " ON DUPLICATE KEY UPDATE ".implode(", ",$lines);
+	}
+
 	/** @return string[]|false the column order, or false before the first row */
 	function get_columns(){
 		return $this->columns;
@@ -120,7 +165,8 @@ class mwmod_mw_db_sql_insert extends mwmod_mw_db_sql_abs{
 			$groups[]=$placeholders;
 		}
 		return " insert into ".$this->format_identifier($this->get_table())
-			." (".$this->get_columns_sql().") values ".implode(", ",$groups)." ";
+			." (".$this->get_columns_sql().") values ".implode(", ",$groups)." "
+			.$this->get_on_duplicate_sql();
 	}
 
 	/**
@@ -142,6 +188,7 @@ class mwmod_mw_db_sql_insert extends mwmod_mw_db_sql_abs{
 		}
 		$pq->appendSQL(" insert into ".$this->format_identifier($this->get_table())
 			." (".$this->get_columns_sql().") values ".implode(", ",$groups)." ");
+		$pq->appendSQL($this->get_on_duplicate_sql());
 		foreach($this->rows as $row){
 			foreach((array)$this->columns as $c){
 				$pq->addParam($row[$c]);
