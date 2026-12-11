@@ -121,6 +121,11 @@ class mwmod_mw_users_ui_myaccount_apitokens_api extends mwmod_mw_users_ui_myacco
 				if (!$this->allow($pCod)) continue;
 				$pLabel = $p->get_name();
 				if (!$pLabel) $pLabel = $pCod;
+				// The name is a hardcoded English string in the module that registers the permission, so it
+				// is routed through the catalogue here: `perm_<code>` with the English name as its default.
+				// Without this the permission list stayed English on a Spanish panel, which is the one read by
+				// the person deciding what to grant.
+				$pLabel = $this->lng_get_msg_txt("perm_" . $pCod, $pLabel);
 				$availablePerms[$pCod] = $pLabel;
 			}
 		}
@@ -315,7 +320,7 @@ class mwmod_mw_users_ui_myaccount_apitokens_api extends mwmod_mw_users_ui_myacco
 		}
 
 		$colExpiry = $row->add_cont_elem();
-		$colExpiry->addClass("col-md-3");
+		$colExpiry->addClass("col-md-6");
 		$expiryLabelEl = $colExpiry->add_cont_elem(false, "label");
 		$expiryLabelEl->addClass("form-label");
 		$expiryLabelEl->set_att("for", "apitk-expiry");
@@ -329,12 +334,19 @@ class mwmod_mw_users_ui_myaccount_apitokens_api extends mwmod_mw_users_ui_myacco
 		$expiryInput->set_att("min", "1");
 		$expiryInput->set_att("placeholder", $this->lng_get_msg_txt("apiTokenExpiryNeverPlaceholder", "Sin límite"));
 
-		$colBtn = $row->add_cont_elem();
-		$colBtn->addClass("col-md-3");
-		$submitBtn = $colBtn->add_cont_elem(false, "button");
-		$submitBtn->set_att("type", "submit");
-		$submitBtn->addClass("btn btn-primary w-100");
-		$submitBtn->addCont("<i class='fa fa-plus me-1'></i>" . $this->lng_get_msg_txt("apiTokenCreate", "Crear token"));
+		/*
+		 * THE ACTION IS THE LAST THING IN THE FORM, AND IT USED TO BE IN THE MIDDLE.
+		 *
+		 * The submit sat in the same row as the name and the expiry — which put "Create token" ABOVE
+		 * "Token permissions", the one field that is required and that a new reader had not reached yet.
+		 * Measured on the live screen: the button at y=1428, the heading of the permission list at y=1507 and
+		 * the first checkbox at y=1567. So the first click on the primary action could only ever produce
+		 * "you must select at least one permission", pointing at a block the reader had not seen, below the
+		 * button they had just pressed.
+		 *
+		 * It is added after the permission list now, right-aligned, which is where this panel puts the action
+		 * of every other form.
+		 */
 
 		// == Scope (permissions) selector ==
 		// Permissions are mandatory — user must check at least one.
@@ -390,6 +402,14 @@ class mwmod_mw_users_ui_myaccount_apitokens_api extends mwmod_mw_users_ui_myacco
 				);
 			}
 		}
+
+		/* The action of the form, after every field it validates. */
+		$actions = $form->add_cont_elem();
+		$actions->addClass("mt-4 pt-3 border-top d-flex justify-content-end");
+		$submitBtn = $actions->add_cont_elem(false, "button");
+		$submitBtn->set_att("type", "submit");
+		$submitBtn->addClass("btn btn-primary px-4");
+		$submitBtn->addCont("<i class='fa fa-plus me-1'></i>" . $this->lng_get_msg_txt("apiTokenCreate", "Crear token"));
 
 		// == Bootstrap 5 modal: confirm revocation ==
 		$modal = $container->add_cont_elem();

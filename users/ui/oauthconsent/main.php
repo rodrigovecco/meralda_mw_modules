@@ -521,8 +521,20 @@ class mwmod_mw_users_ui_oauthconsent_main extends mwmod_mw_ui_base_basesubuia {
 			$li->addCont($this->lng_get_msg_txt('no_specific_permissions', 'El cliente no solicitó permisos específicos.'));
 		}
 
+		$permLabels = $this->get_permission_labels($user);
+
 		foreach ($scopeInfo as $si) {
 			$safeCode = htmlspecialchars($si['code']);
+			$safeName = isset($permLabels[$si['code']])
+				? htmlspecialchars($permLabels[$si['code']])
+				: '';
+			// A name and a code, not a code alone: the tokens panel already shows both, and a code
+			// on its own is a word only the developer who wrote it can read. When the catalog has no
+			// name for the code, the code stands alone rather than an empty line.
+			$labelHtml = ($safeName !== '')
+				? '<span class="me-1">' . $safeName . '</span>'
+					. '<code class="text-muted small">' . $safeCode . '</code>'
+				: '<code>' . $safeCode . '</code>';
 			$isGrantable = ($si['status'] === 'ok');
 
 			$li = $scopeList->add_cont_elem(false, 'li');
@@ -545,16 +557,18 @@ class mwmod_mw_users_ui_oauthconsent_main extends mwmod_mw_ui_base_basesubuia {
 
 			switch ($si['status']) {
 				case 'ok':
-					$label->addCont('<i class="fa fa-check-circle text-success"></i> <code>' . $safeCode . '</code>');
+					// No status icon here: the ticked checkbox already says "granted", and a second tick
+					// glyph next to it read as a second checkbox on a row that only has one decision.
+					$label->addCont($labelHtml);
 					break;
 				case 'warning':
-					$label->addCont('<i class="fa fa-times-circle text-danger"></i> <code>' . $safeCode . '</code>'
+					$label->addCont('<i class="fa fa-times-circle text-danger"></i> ' . $labelHtml
 						. ' <span class="small">('
 						. $this->lng_get_msg_txt('permission_not_available', 'no disponible para tu cuenta')
 						. ')</span>');
 					break;
 				default:
-					$label->addCont('<i class="fa fa-question-circle text-warning"></i> <code>' . $safeCode . '</code>'
+					$label->addCont('<i class="fa fa-question-circle text-warning"></i> ' . $labelHtml
 						. ' <span class="small">('
 						. $this->lng_get_msg_txt('unknown_permission', 'permiso desconocido')
 						. ')</span>');
@@ -655,7 +669,14 @@ class mwmod_mw_users_ui_oauthconsent_main extends mwmod_mw_ui_base_basesubuia {
 		$btnCopy->set_att('id', $this->get_ui_elem_id_and_set_js_init_param('btncopy'));
 		$btnCopy->set_att('type', 'button');
 		$btnCopy->set_att('class', 'btn btn-outline-secondary');
-		$btnCopy->addCont('<i class="fa fa-copy"></i>');
+		/*
+		 * THE ICON NEEDS A NAME. It is an icon-only control, and without `aria-label` a screen reader
+		 * announces "button" — the same word it would use for the two next to it. The visible tooltip and
+		 * the accessible name are the same string, from the catalogue, so neither can drift from the other.
+		 */
+		$btnCopy->set_att('aria-label', $this->lng_get_msg_txt('copy', 'Copiar'));
+		$btnCopy->set_att('title', $this->lng_get_msg_txt('copy', 'Copiar'));
+		$btnCopy->addCont('<i class="fa fa-copy" aria-hidden="true"></i>');
 
 		// Destination hint (the URL text is injected by the JS from the response).
 		$destBlock = $resultPanel->add_cont_elem(false, 'div');
@@ -789,6 +810,34 @@ class mwmod_mw_users_ui_oauthconsent_main extends mwmod_mw_ui_base_basesubuia {
 			}
 		}
 		return $catalog;
+	}
+
+	/**
+	 * The human name of every permission code this deployment defines.
+	 *
+	 * The catalog above is a code => true set, which is all the grant decision needs. A consent
+	 * screen needs the other half: `editmydata` is a fact about our code, `Edit own data` is what
+	 * the person granting it is being asked to allow. The tokens panel has always printed both;
+	 * this screen printed the code alone, so the one screen a stranger sees when an app asks for
+	 * access was the one screen written entirely in capability identifiers.
+	 *
+	 * @param mwmod_mw_users_user $user
+	 * @return array<string, string>
+	 */
+	private function get_permission_labels($user) {
+		$labels = [];
+		$permMan = $user->man->get_permission_man();
+		if ($permMan && ($items = $permMan->get_items())) {
+			foreach ($items as $p) {
+				$name = method_exists($p, 'get_name') ? (string) $p->get_name() : '';
+				if ($name !== '') {
+					// `perm_<code>`, with the registered English name as the default, so the names can be
+					// translated like every other string on this screen.
+					$labels[$p->get_code()] = $this->lng_get_msg_txt('perm_' . $p->get_code(), $name);
+				}
+			}
+		}
+		return $labels;
 	}
 
 	/**
