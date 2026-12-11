@@ -389,8 +389,11 @@ class mwmod_mw_ui2_sub_rememberlogindata extends mwmod_mw_subui_rememberlogindat
 		
 		if ($minLen = $pass_policy->min_length ?? 0) {
 			$this->ui_js_init_params->set_prop("pass_min_length", $minLen);
+			// %min%, not "$minLen": a catalogue entry is plain text and cannot carry a PHP variable,
+			// so the length has to travel as a placeholder or the translated message is stuck at
+			// whatever value happened to be in the default when the line was written.
 			$this->ui_js_init_params->set_prop("msg_pass_min_length", 
-				$this->lng_get_msg_txt("password_min_length", "La contraseña debe tener al menos $minLen caracteres"));
+				$this->lng_get_msg_txt("password_min_length", "La contraseña debe tener al menos %min% caracteres", array("min" => $minLen)));
 		}
 		
 		if ($pass_policy->must_contain_uppers ?? false) {
